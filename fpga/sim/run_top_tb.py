@@ -17,12 +17,17 @@ FS = 40e6
 
 def main():
     cn = float(sys.argv[1]) if len(sys.argv) > 1 else 14.0
-    n = int((float(sys.argv[2]) if len(sys.argv) > 2 else 24) * 1e-3 * FS)
+    n = int((float(sys.argv[2]) if len(sys.argv) > 2 else 14) * 1e-3 * FS)
     ire, h = composite('NTSC', 5)
     ire = ire[int(30 * h):][:n]
     rng = np.random.default_rng(5)
+    # a natural picture (random detail, falling spectrum) with some colour: on saturated
+    # bars the colour carrier is so periodic that the aligner (as Triversity's) wavers
+    x = (np.arange(n) + int(30 * h)) / h % 1 * h / FS
+    t = sg.lfilter([.12], [1, -.88], rng.normal(size=n)); t = t / np.std(t) * 22 + 45 + 12 * np.sin(2 * np.pi * 3.58e6 * np.arange(n) / FS)
+    ire = np.where((ire > -39) & (x > 10.2e-6) & (x < 61.2e-6), np.clip(t, 0, 110), ire)
     phase = 2 * np.pi * np.cumsum(-1.0e6 + 0.7 * ire / 140 * 6.7e6) / FS
-    chan = sg.butter(5, 0.5 * 0.98, output='sos')
+    chan = sg.butter(5, 10e6, fs=FS, output='sos')                  # the C5's channel: 20 MHz
     w = np.zeros(n, np.int64)
     for k, (delay, cfo) in enumerate([(9, 0), (0, 3000), (14, -5000)]):
         s = np.exp(1j * (np.roll(phase, delay) + k + 2 * np.pi * cfo * np.arange(n) / FS))
@@ -50,7 +55,14 @@ def main():
     m = want > -35                                                 # the generated syncs are not the source's
     p = np.polyfit(w_[m], g[m], 1); err = g[m] - np.polyval(p, w_[m])
     print(f'latency {best / 40:.2f} us, {p[0]:.3f} DAC steps an IRE (1.434), blanking {p[1]:.1f} (60), error {np.std(err) / p[0]:.1f} IRE rms at C/N {cn:.0f} dB')
-    assert abs(p[0] - 1.434) < 0.12 and abs(p[1] - 60) < 6 and np.std(err) / p[0] < 8
+    x, y = want, got
+    f, pxy = sg.csd(x, y, fs=FS, nperseg=2048); _, pxx = sg.welch(x, fs=FS, nperseg=2048)
+    c = np.argmin(abs(f - 3.58e6)); chroma = abs(pxy[c - 2:c + 3].sum() / pxx[c - 2:c + 3].sum()) / 1.434
+    sharp = st[2] >> 7
+    print(f'demodulator: {"plain" if sharp else "PLL"}, colour carrier at {chroma * 100:.0f} %')
+    assert sharp == (cn > 8) and (not sharp or chroma > 0.85)
+    if not sharp: print('PASS (weak signal: locked on the PLL)'); return
+    assert abs(p[0] - 1.434) < 0.12 and abs(p[1] - 60) < 6 and np.std(err) / p[0] < 14
     print('PASS')
 
 

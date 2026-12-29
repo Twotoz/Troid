@@ -131,8 +131,9 @@ module mrc3_core #(parameter HAS_C = 1, parameter FAILOVER = 0) (   // HAS_C 0: 
     input  wire       en_c,
     input  wire       avail_b, avail_c, // live receiver & selected in the menu, independent of A alignment
     input  wire       va, vb, vc,   // per sample, with raw_*
-    output reg  [5:0] code,         // the Rescue PLL's code (the only demodulator)
+    output reg  [5:0] code,         // the Rescue PLL's code
     output reg  signed [9:0] fine,  // the same sample before the 6-bit code: code = (105 fine + 32896) / 1280
+    output reg  signed [9:0] wide,  // the same from a plain discriminator (step of the angle): full bandwidth, more clicks when weak
     output wire       ref_lost,
     output wire       ref_weak,      // align_bc: A poor or clearly worse than the best other branch
     output wire [23:0] wts          // logger: the weights in use {C, B, A}
@@ -491,6 +492,12 @@ module mrc3_core #(parameter HAS_C = 1, parameter FAILOVER = 0) (   // HAS_C 0: 
     reg  [15:0] pq;
     reg  signed [9:0] fine_q;
     always @(posedge clk) begin pq <= disc[fs[11:2]]; fine_q <= $signed(fs[11:2]); fine <= rst ? -10'sd8 : fine_q; end
+    // plain discriminator in fine's units, limited to +-10 MHz
+    reg  [11:0] p1; reg signed [11:0] dp;
+    always @(posedge clk) begin
+        p1 <= phi[15:4]; dp <= phi[15:4] - p1;
+        wide <= rst ? -10'sd8 : dp[11] != dp[10] ? {dp[11], {9{!dp[11]}}} : dp[10:1];
+    end
     wire        run_phi = run_d[11];
     always @(posedge clk) begin
         if (rst) begin th <= 12'd0; F <= 17'sd0; fo_r <= 11'sd0; end

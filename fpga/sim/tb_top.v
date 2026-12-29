@@ -27,7 +27,7 @@ module tb_top;
         if (!$value$plusargs("n=%d", n)) n = 1000;
         $readmemh("in.hex", mem, 0, n - 1); f = $fopen("out.bin", "wb");
         fork
-            begin #20000 send(8'h80); send(8'h1e); end
+            begin #20000 send(8'h80); send(8'h0e); end
             begin while (ka < n - 40000) @(posedge ca); ns = 0; send(8'he0); send(8'h5a); #250000;
                   $display("STATUS n=%0d %02x %02x %02x %02x %02x %02x %02x %02x", ns, st[0], st[1], st[2], st[3], st[4], st[5], st[6], st[7]); end
             begin while (ka < n - 10) begin @(posedge ca); #1 $fwrite(f, "%c", dac); end end

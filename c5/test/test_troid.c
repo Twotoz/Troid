@@ -75,7 +75,7 @@ int main(int argc, char **argv)
     m.cfg.channel = 7; keys("p"); assert(m.open && shows("TROID")); keys("r"); assert(m.cfg.channel == 0); keys("l"); assert(m.cfg.channel == 7);
     keys("nl"); assert(m.cfg.channel == 47); keys("r"); assert(m.cfg.channel == 7);
     keys("nr"); assert(m.cfg.mode == 0 && shows("Single")); assert((menu_settings(&m) & 3) == 0); keys("p"); assert(m.cfg.mode == 1 && shows("Diversity"));
-    keys("nnnp"); assert(shows("SETTINGS")); keys("r"); assert(m.cfg.gain == MENU_GAIN_ULTRA);
+    keys("nnnp"); assert(shows("SETTINGS")); keys("r"); assert((menu_settings(&m) & 0x60) == TROID_SET_DEMOD && shows("Sharp")); keys("r"); assert(shows("Rescue") && (menu_settings(&m) & 0x60) == 0x40); keys("nr"); assert(m.cfg.gain == MENU_GAIN_ULTRA);
     uint8_t f[20]; assert(menu_frames(&m, f) == 20 && f[5] == 'G' && f[6] == 5);
     keys("nnr"); assert(!(menu_settings(&m) & TROID_SET_KEEP_LOCK));
     keys("nnnp"); assert(m.cal_seq == 1 && shows("Sent"));

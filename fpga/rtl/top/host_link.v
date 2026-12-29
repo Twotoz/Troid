@@ -4,7 +4,7 @@
 //    00000aaa aaaaaaaa  OSD write address
 //    01xxcccc cccccccc  OSD cell {bg 2, fg 3, glyph 7}, address + 1
 //    10xxxxxx ssssssss  settings: 1..0 mode (0 A, 1 A+B, 2 A+B+C), 2 keep lock,
-//                       3 adaptive sync, 4 OSD on
+//                       3 adaptive sync, 4 OSD on, 6..5 demodulator (troid_top.v)
 //    110000xx xnnnnnnn  the next n bytes go to all C5s as they come (link frames)
 //    111xxxxx nnnnnnnn  send the status with this number: the C5 that gets its own
 //                       number back knows that it is the one wired to host_rx
@@ -18,7 +18,7 @@ module host_link #(parameter CLK_HZ = 27000000, parameter BAUD = 460800) (
     output reg         we,
     output reg  [10:0] waddr,
     output reg  [11:0] wdata,
-    output reg  [4:0]  set,
+    output reg  [6:0]  set,
     input  wire [7:0]  st_flags, st_q,     // other clock domain, slow
     input  wire [23:0] st_w                // {C, B, A}
 );
@@ -44,7 +44,7 @@ module host_link #(parameter CLK_HZ = 27000000, parameter BAUD = 460800) (
         we <= 1'b0; ask <= 1'b0;
         if (we) waddr <= waddr + 11'd1;
         idle <= got ? 16'd0 : idle[15] && idle[14] ? idle : idle + 16'd1;   // 1.8 ms
-        if (rst) begin second <= 1'b0; relay <= 7'd0; set <= 5'b01110; end
+        if (rst) begin second <= 1'b0; relay <= 7'd0; set <= 7'b0001110; end
         else if (idle[15] && idle[14] && !got) begin second <= 1'b0; relay <= 7'd0; end
         else if (got) begin
             if (relay != 7'd0) relay <= relay - 7'd1;
@@ -54,7 +54,7 @@ module host_link #(parameter CLK_HZ = 27000000, parameter BAUD = 460800) (
                 case (h[7:6])
                     2'd0: waddr <= {h[2:0], rd};
                     2'd1: begin we <= 1'b1; wdata <= {h[3:0], rd}; end
-                    2'd2: set <= rd[4:0];
+                    2'd2: set <= rd[6:0];
                     default: if (h[5]) begin ask <= 1'b1; num <= rd; end else relay <= rd[6:0];
                 endcase
             end

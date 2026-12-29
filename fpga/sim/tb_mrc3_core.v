@@ -19,7 +19,7 @@ module tb_mrc3_core;
     integer n, k, f;
     mrc3_core dut ( .clk(clk), .rst(rst), .raw_a(raw_a), .raw_b(raw_b), .raw_c(raw_c),
                    .en_b(en_b), .en_c(en_c),
-                   .va(vv[0]), .vb(vv[1]), .vc(vv[2]), .code(code), .fine(fine), .wts());
+                   .va(vv[0]), .vb(vv[1]), .vc(vv[2]), .code(code), .fine(fine), .wide(), .wts());
     always #12.5 clk = ~clk;
     initial begin
         if (!$value$plusargs("n=%d", n)) n = 1000;

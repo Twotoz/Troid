@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         test: ["run_tb3.py", "run_align_tb.py", "run_fade_failover_tb.py", "run_edge_failover_tb.py", "run_cvbs_tb.py NTSC",
-               "run_cvbs_tb.py NTSC --drop", "run_cvbs_tb.py PAL", "run_top_tb.py"]
+               "run_cvbs_tb.py NTSC --drop", "run_cvbs_tb.py PAL", "run_top_tb.py 14", "run_top_tb.py 4"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4          # research/sim.py for the combiner model
@@ -30,6 +30,7 @@ jobs:
           fpga/sim/run_host_tb.sh
           fpga/sim/run_iq_cap_tb.sh
   fit:                                      # fit and timing; no bitstream until the board's pins are in the repository
+    timeout-minutes: 90
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

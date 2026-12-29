@@ -21,8 +21,8 @@
 #define TROID_LINK_BAUD 460800
 #define TROID_STATUS_SYNC 0xC6u
 enum { TROID_F_LOCKED = 1, TROID_F_PAL = 2, TROID_F_ALIVE_B = 4, TROID_F_ALIVE_C = 8, TROID_F_EN_B = 16, TROID_F_EN_C = 32,
-       TROID_F_REF_LOST = 64 };
-enum { TROID_SET_KEEP_LOCK = 4, TROID_SET_ADAPT = 8, TROID_SET_OSD = 16 };   /* bits 1..0: 0 A, 1 A+B, 2 A+B+C */
+       TROID_F_REF_LOST = 64, TROID_F_SHARP = 128 };
+enum { TROID_SET_KEEP_LOCK = 4, TROID_SET_ADAPT = 8, TROID_SET_OSD = 16, TROID_SET_DEMOD = 32 };   /* bits 1..0: 0 A, 1 A+B, 2 A+B+C; 6..5: demodulator 0 auto, 1 sharp, 2 rescue */
 typedef struct { uint8_t number, flags, sync_q, w[3]; } troid_status_t;
 typedef struct { fpga_link_t link; uint8_t n, buf[7]; } troid_rx_t;
 enum { TROID_RX_NONE, TROID_RX_FRAME, TROID_RX_STATUS };

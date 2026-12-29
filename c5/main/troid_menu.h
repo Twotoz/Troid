@@ -14,9 +14,9 @@ enum { KEY_NONE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_PRESS, KEY_LONG };
 enum { MENU_GAIN_LEVEL, MENU_GAIN_ULTRA, MENU_GAIN_RSSI, MENU_GAINS };
 
 typedef struct {                /* kept in NVS */
-    uint8_t version, channel, mode, gain, afc, keep_lock, adapt, overlay;
+    uint8_t version, channel, mode, gain, afc, keep_lock, adapt, overlay, demod;
 } menu_cfg_t;
-#define MENU_CFG_VERSION 1u
+#define MENU_CFG_VERSION 2u
 
 typedef struct {
     menu_cfg_t cfg;

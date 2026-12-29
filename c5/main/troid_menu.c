@@ -16,15 +16,15 @@ enum { BG_VIDEO, BG_DIM, BG_BAR, BG_BLACK };
 enum { FG_WHITE, FG_GREY, FG_LIGHT, FG_DARK = 7 };
 enum { PAGE_MAIN, PAGE_RECEIVERS, PAGE_SETTINGS };
 enum { IT_CHANNEL, IT_BAND, IT_MODE, IT_SCAN, IT_RECEIVERS, IT_SETTINGS, IT_EXIT, MAIN_ITEMS };
-enum { IT_GAIN, IT_AFC, IT_KEEP, IT_ADAPT, IT_OVERLAY, IT_CAL, IT_FULL, IT_BACK, SET_ITEMS };
+enum { IT_DEMOD, IT_GAIN, IT_AFC, IT_KEEP, IT_ADAPT, IT_OVERLAY, IT_CAL, IT_FULL, IT_BACK, SET_ITEMS };
 #define SCAN_STEP_MS 500u          /* the C5s take a channel command every 300 ms */
 #define SCAN_MIN_Q 16u             /* of 49: a third of the line syncs */
 
 void menu_init(menu_t *m, const menu_cfg_t *saved)
 {
     memset(m, 0, sizeof *m);
-    m->cfg = (menu_cfg_t){MENU_CFG_VERSION, 8, 2, MENU_GAIN_LEVEL, 1, 1, 1, 1};
-    if (saved && saved->version == MENU_CFG_VERSION && saved->channel < MENU_CHANNELS && saved->mode < 3u && saved->gain < MENU_GAINS)
+    m->cfg = (menu_cfg_t){MENU_CFG_VERSION, 8, 2, MENU_GAIN_LEVEL, 1, 1, 1, 1, 0};
+    if (saved && saved->version == MENU_CFG_VERSION && saved->channel < MENU_CHANNELS && saved->mode < 3u && saved->gain < MENU_GAINS && saved->demod < 3u)
         m->cfg = *saved;
 }
 
@@ -45,6 +45,7 @@ static void change(menu_t *m, int d)   /* the selected value one up or down */
         case IT_MODE: c->mode = step(c->mode, 3, d); break;
         default: break;
     } else if (m->page == PAGE_SETTINGS) switch (m->cursor) {
+        case IT_DEMOD: c->demod = step(c->demod, 3, d); break;
         case IT_GAIN: c->gain = step(c->gain, MENU_GAINS, d); break;
         case IT_AFC: c->afc ^= 1u; break;
         case IT_KEEP: c->keep_lock ^= 1u; break;
@@ -111,7 +112,9 @@ void menu_tick(menu_t *m, uint32_t now_ms)
 
 uint8_t menu_settings(const menu_t *m)
 {
-    return (uint8_t)(m->cfg.mode | (m->cfg.keep_lock ? TROID_SET_KEEP_LOCK : 0) | (m->cfg.adapt ? TROID_SET_ADAPT : 0) | TROID_SET_OSD);
+    const menu_cfg_t *c = &m->cfg;
+    return (uint8_t)(m->cfg.mode | (m->cfg.keep_lock ? TROID_SET_KEEP_LOCK : 0) | (m->cfg.adapt ? TROID_SET_ADAPT : 0) | TROID_SET_OSD |
+                     c->demod * TROID_SET_DEMOD);
 }
 
 unsigned menu_frames(const menu_t *m, uint8_t out[20])
@@ -186,6 +189,8 @@ void menu_draw(menu_t *m)
         item(m, IT_EXIT, "Exit", "");
     } else if (m->page == PAGE_SETTINGS) {
         head(m, "SETTINGS");
+        static const char *const demods[3] = {"Auto", "Sharp", "Rescue"};
+        item(m, IT_DEMOD, "Demodulator", demods[c->demod]);
         item(m, IT_GAIN, "Gain", gains[c->gain]);
         item(m, IT_AFC, "AFC", onoff(c->afc));
         item(m, IT_KEEP, "Keep lock", onoff(c->keep_lock));
@@ -200,7 +205,7 @@ void menu_draw(menu_t *m)
         receiver_row(m, 0, "1", m->st_ok, true, m->st.w[0], total);
         receiver_row(m, 1, "2", f & TROID_F_ALIVE_B, f & TROID_F_EN_B && c->mode >= 1, m->st.w[1], total);
         receiver_row(m, 2, "3", f & TROID_F_ALIVE_C, f & TROID_F_EN_C && c->mode >= 2, m->st.w[2], total);
-        if (locked) snprintf(b, sizeof b, " Video %s", f & TROID_F_PAL ? "PAL" : "NTSC"); else snprintf(b, sizeof b, " No video");
+        if (locked) snprintf(b, sizeof b, " Video %s, %s", f & TROID_F_PAL ? "PAL" : "NTSC", f & TROID_F_SHARP ? "sharp" : "rescue"); else snprintf(b, sizeof b, " No video");
         text(m, 8, COL, WIDTH, BG_DIM, FG_GREY, b);
         if (m->cn_ok) snprintf(b, sizeof b, " C/N receiver 1  %d.%d dB", m->cn_x10 / 10, (m->cn_x10 < 0 ? -m->cn_x10 : m->cn_x10) % 10);
         else snprintf(b, sizeof b, " C/N receiver 1  --");
