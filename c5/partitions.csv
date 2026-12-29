@@ -1,0 +1,8 @@
+# 4 MB flash (ESP32-C5HF4). Two app slots: B and C can later be updated over
+# the FPGA link without USB. No flight log partition: it does not fit beside them.
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x6000,
+phy_init, data, phy,     0xf000,   0x1000,
+ota_0,    app,  ota_0,   0x10000,  0x1e0000,
+ota_1,    app,  ota_1,   0x1f0000, 0x1e0000,
+otadata,  data, ota,     0x3d0000, 0x2000,

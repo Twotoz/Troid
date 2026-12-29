@@ -1,0 +1,5 @@
+__pycache__/
+c5/build/
+c5/sdkconfig
+c5/sdkconfig.old
+fpga/build/

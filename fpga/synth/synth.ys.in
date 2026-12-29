@@ -1,0 +1,14 @@
+# Yosys flow for the GW1N-9, filled in by build.py. Differs from plain
+# synth_gowin in two ways, which together save ~1000 LUTs:
+#  arith.v      compares with constants as logic, one carry chain per add
+#  short_alu.v  short carry chains as LUTs (a chain
+#               costs whole slices, and more chains than now do not place)
+read_verilog -DTROID_NO_MARKERS @INC@ @SRC@
+@G@ -run begin:coarse
+proc; opt; wreduce; peepopt; opt_clean; opt; wreduce
+techmap -map @SYNTH@/arith.v; opt
+@G@ -run coarse:map_gates
+techmap -D SHORT=@SHORT@ -map @SYNTH@/short_alu.v; opt
+@G@ -run map_gates:
+write_json @OUT@/troid.json
+tee -o @OUT@/troid.stat stat -top troid_top
