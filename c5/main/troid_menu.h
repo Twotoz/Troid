@@ -18,6 +18,12 @@ typedef struct {                /* kept in NVS */
 } menu_cfg_t;
 #define MENU_CFG_VERSION 2u
 
+/* The 5-way joystick (up, down, left, right, press): one resistor ladder on
+ * one ADC input. The levels depend on the board's resistors and are learned on
+ * screen, by itself the first time (kept in NVS). */
+#define NAV_VERSION 1u
+typedef struct { uint8_t version, pad; uint16_t idle, level[5]; } nav_t;   /* UP DOWN LEFT RIGHT PRESS */
+
 typedef struct {
     menu_cfg_t cfg;
     troid_status_t st;
@@ -29,6 +35,10 @@ typedef struct {
     uint32_t now, scan_at, toast_until, cal_until, full_arm_until;
     /* the menu C5's own receiver, for the receivers page */
     int cn_x10; bool cn_ok, busy;
+    /* joystick learning: step 0 off, 1 the rest level, 2..6 the five positions */
+    nav_t nav;
+    uint8_t learn, learn_held; bool learn_release, learn_same;
+    uint16_t learn_last; uint32_t learn_at;
     uint16_t cell[MENU_CELLS];
 } menu_t;
 
@@ -39,5 +49,10 @@ void menu_draw(menu_t *m);
 uint8_t menu_settings(const menu_t *m);               /* TROID_SET_* for the FPGA */
 /* The link frames that keep the C5s in step, repeated all the time. */
 unsigned menu_frames(const menu_t *m, uint8_t out[20]);
-/* Joystick on one ADC input: the learned level nearest to raw (KEY_NONE: idle). */
+/* Learning: feed the ADC level every 10 ms while m->learn. True once, when all
+ * five positions are in m->nav. Gives up after 30 s without progress; any key
+ * (console) cancels. */
+void menu_learn_start(menu_t *m);
+bool menu_learn(menu_t *m, uint32_t raw);
+/* The joystick position: the learned level nearest to raw (KEY_NONE: idle). */
 int menu_nav_key(uint32_t raw, uint16_t idle, const uint16_t level[5]);

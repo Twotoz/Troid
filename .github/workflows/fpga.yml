@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         test: ["run_tb3.py", "run_align_tb.py", "run_fade_failover_tb.py", "run_edge_failover_tb.py", "run_cvbs_tb.py NTSC",
-               "run_cvbs_tb.py NTSC --drop", "run_cvbs_tb.py PAL", "run_top_tb.py 14", "run_top_tb.py 4"]
+               "run_cvbs_tb.py NTSC --drop", "run_cvbs_tb.py PAL", "run_top_tb.py 14", "run_top_tb.py 4", "run_top_tb.py PAL 14"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4          # research/sim.py for the combiner model

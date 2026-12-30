@@ -16,7 +16,7 @@ enum { BG_VIDEO, BG_DIM, BG_BAR, BG_BLACK };
 enum { FG_WHITE, FG_GREY, FG_LIGHT, FG_DARK = 7 };
 enum { PAGE_MAIN, PAGE_RECEIVERS, PAGE_SETTINGS };
 enum { IT_CHANNEL, IT_BAND, IT_MODE, IT_SCAN, IT_RECEIVERS, IT_SETTINGS, IT_EXIT, MAIN_ITEMS };
-enum { IT_DEMOD, IT_GAIN, IT_AFC, IT_KEEP, IT_ADAPT, IT_OVERLAY, IT_CAL, IT_FULL, IT_BACK, SET_ITEMS };
+enum { IT_DEMOD, IT_GAIN, IT_AFC, IT_KEEP, IT_ADAPT, IT_OVERLAY, IT_JOYSTICK, IT_CAL, IT_FULL, IT_BACK, SET_ITEMS };
 #define SCAN_STEP_MS 500u          /* the C5s take a channel command every 300 ms */
 #define SCAN_MIN_Q 16u             /* of 49: a third of the line syncs */
 
@@ -60,6 +60,7 @@ static void go(menu_t *m, uint8_t page, uint8_t cursor) { m->page = page; m->cur
 void menu_key(menu_t *m, int key)
 {
     if (key == KEY_NONE) return;
+    if (m->learn) { m->learn = 0; return; }
     if (!m->open) {
         if (key == KEY_PRESS || key == KEY_LONG) { m->open = true; go(m, PAGE_MAIN, IT_CHANNEL); }
         else if (m->scanning) scan_stop(m, m->scan_from);
@@ -89,6 +90,7 @@ void menu_key(menu_t *m, int key)
             case IT_EXIT: m->open = false; break;
             default: change(m, 1); break;
         } else switch (m->cursor) {
+            case IT_JOYSTICK: menu_learn_start(m); break;
             case IT_CAL: ++m->cal_seq; m->cal_until = m->now + 3000u; break;
             case IT_FULL:   /* takes minutes: press twice */
                 if (m->full_arm_until && m->now < m->full_arm_until) { ++m->full_seq; m->full_arm_until = 0; m->cal_until = m->now + 3000u; }
@@ -160,6 +162,19 @@ static void receiver_row(menu_t *m, unsigned k, const char *name, bool alive, bo
     text(m, 5u + k, COL, WIDTH, BG_DIM, FG_WHITE, b);
 }
 
+static void draw_learn(menu_t *m)
+{
+    static const char *const names[5] = {"UP", "DOWN", "LEFT", "RIGHT", "PRESS (push it in)"};
+    char b[WIDTH + 1];
+    head(m, "JOYSTICK");
+    if (m->learn == 1u || m->learn_release) snprintf(b, sizeof b, " Let go of the joystick");
+    else snprintf(b, sizeof b, " Hold %s", names[m->learn - 2u]);
+    text(m, 5, COL, WIDTH, BG_BAR, FG_WHITE, b);
+    if (m->learn_same) snprintf(b, sizeof b, " Already used, try again");
+    else snprintf(b, sizeof b, " %u of 5 learned", m->learn < 2u ? 0u : m->learn - 2u);
+    text(m, 6, COL, WIDTH, BG_DIM, FG_GREY, b);
+}
+
 void menu_draw(menu_t *m)
 {
     static const char *const modes[3] = {"Single", "Diversity", "Trifusion"};
@@ -176,7 +191,9 @@ void menu_draw(menu_t *m)
     }
     if (m->scanning) { snprintf(b, sizeof b, " Scan %2u/48 ", m->scan_ch + 1u); text(m, 1, 27, 12, BG_DIM, FG_WHITE, b); }
     else if (m->st_ok && !locked) text(m, 1, 27, 11, BG_DIM, FG_WHITE, " NO SIGNAL ");
+    if (m->st_ok && m->st.proto != TROID_PROTO) text(m, 2, 21, 24, BG_BLACK, FG_WHITE, " UPDATE FPGA + ALL C5S ");
     if (m->busy) text(m, 18, 25, 15, BG_DIM, FG_WHITE, " Calibrating.. ");
+    if (m->learn) { draw_learn(m); return; }
     if (!m->open) return;
     if (m->page == PAGE_MAIN) {
         head(m, "TROID");
@@ -196,6 +213,7 @@ void menu_draw(menu_t *m)
         item(m, IT_KEEP, "Keep lock", onoff(c->keep_lock));
         item(m, IT_ADAPT, "Adaptive sync", onoff(c->adapt));
         item(m, IT_OVERLAY, "Channel label", onoff(c->overlay));
+        item(m, IT_JOYSTICK, "Joystick", "Learn");
         item(m, IT_CAL, "Calibrate", m->now < m->cal_until ? "Sent" : "Start");
         item(m, IT_FULL, "Full calibr.", m->full_arm_until && m->now < m->full_arm_until ? "Press again" : "Start");
         item(m, IT_BACK, "Back", "");
@@ -212,6 +230,42 @@ void menu_draw(menu_t *m)
         text(m, 9, COL, WIDTH, BG_DIM, FG_GREY, b);
         text(m, 10, COL, WIDTH, BG_BAR, FG_WHITE, " Back");
     }
+}
+
+static unsigned apart(uint32_t a, uint32_t b) { return a > b ? a - b : b - a; }
+
+void menu_learn_start(menu_t *m)
+{
+    m->nav = (nav_t){.version = NAV_VERSION};
+    m->learn = 1; m->learn_held = 0; m->learn_release = m->learn_same = false; m->learn_at = m->now;
+}
+
+bool menu_learn(menu_t *m, uint32_t raw)
+{
+    if (!m->learn) return false;
+    if (m->now - m->learn_at > 30000u) { m->learn = 0; return false; }
+    const bool steady = apart(raw, m->learn_last) < 40u, away = apart(raw, m->nav.idle) > 100u;
+    m->learn_last = (uint16_t)raw;
+    const bool good = steady && (m->learn == 1u || away != m->learn_release);
+    m->learn_held = good ? m->learn_held + 1u : 0u;
+    if (m->learn_held < (m->learn == 1u ? 100u : 30u)) return false;   /* 1 s, 0.3 s */
+    m->learn_held = 0;
+    if (m->learn == 1u) m->nav.idle = (uint16_t)raw;
+    else if (!m->learn_release) {
+        const unsigned at = m->learn - 2u;
+        m->learn_same = false;
+        for (unsigned k = 0; k < at; ++k) if (apart(raw, m->nav.level[k]) < 60u) m->learn_same = true;
+        if (!m->learn_same) m->nav.level[at] = (uint16_t)raw;
+        m->learn_release = true;
+        return false;
+    } else {
+        m->learn_release = false;
+        if (m->learn_same) return false;               /* the same position again, still within the 30 s */
+    }
+    m->learn_at = m->now;
+    if (++m->learn <= 6u) return false;
+    m->learn = 0;
+    return true;
 }
 
 int menu_nav_key(uint32_t raw, uint16_t idle, const uint16_t level[5])

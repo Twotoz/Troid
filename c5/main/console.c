@@ -104,7 +104,7 @@ static void help(void)
            "  c next channel, b next band, a AFC on/off, d digital RX filter mode, f analog filter AUTO/NARROW/NORMAL/WIDE,\n"
            "  A live VTX profile switch on/off, Q bench gain-pair sweep,\n"
            "  F calibrate the current filter, B full RF optimisation (ground only),\n"
-           "  j joystick level, J learn the joystick, u/n/l/r/p/P menu up/down/left/right/press/long press,\n"
+           "  j joystick level, J learn the 5-way joystick (on screen), u/n/l/r/p/P menu up/down/left/right/press/long press,\n"
            "  ! one bench RX sampling-phase slip, ` reboot to USB download (flashing).\n"
            "  N toggle experimental native AGC ownership and reboot,\n"
            "  The menu C5 sets channel, gain model, AFC and calibration of all three over the link (troid_proto.h).\n");

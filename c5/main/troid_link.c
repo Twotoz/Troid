@@ -105,14 +105,11 @@ static void link_start(void)
     printf("TROID_LINK rx_gpio=%d tx_gpio=%d baud=%d %s\n", LINK_RX_GPIO, CTRL_TX_GPIO, TROID_LINK_BAUD, s_link_ok ? "ready" : "FAILED");
 }
 
-/* ---- joystick: one resistor ladder on NAV_ADC ------------------------ */
-/* The levels depend on the board's resistors: J learns them (stored). */
-#define NAV_VERSION 1u
-typedef struct { uint8_t version, pad; uint16_t idle, level[5]; } nav_t;   /* UP DOWN LEFT RIGHT PRESS */
+/* ---- the 5-way joystick: one resistor ladder on NAV_ADC --------------- */
 static nav_t s_nav;
 static adc_oneshot_unit_handle_t s_adc;
 static volatile uint32_t s_nav_raw;
-static volatile bool s_nav_learning;
+static volatile bool s_nav_learn;         /* console: J */
 static volatile char s_console_key;
 
 static void nav_start(void)
@@ -147,7 +144,7 @@ static int nav_poll(uint32_t now)
         s_console_key = 0;
         return c == 'u' ? KEY_UP : c == 'n' ? KEY_DOWN : c == 'l' ? KEY_LEFT : c == 'r' ? KEY_RIGHT : c == 'P' ? KEY_LONG : KEY_PRESS;
     }
-    if (s_nav.version != NAV_VERSION || s_nav_learning || !nav_read()) return KEY_NONE;
+    if (s_nav.version != NAV_VERSION || !nav_read()) return KEY_NONE;
     int key = menu_nav_key(s_nav_raw, s_nav.idle, s_nav.level);
     if (key != candidate) { candidate = key; count = 0; return KEY_NONE; }
     if (count < 3u) { ++count; return KEY_NONE; }
@@ -172,40 +169,7 @@ void troid_nav_print(void)
            s_nav.version == NAV_VERSION, s_nav.idle, s_nav.level[0], s_nav.level[1], s_nav.level[2], s_nav.level[3], s_nav.level[4]);
 }
 
-/* Runs in the console task: hold each direction when asked. */
-void troid_nav_learn(void)
-{
-    static const char *const names[5] = {"UP", "DOWN", "LEFT", "RIGHT", "PRESS"};
-    if (!s_adc || s_nav_learning) return;
-    s_nav_learning = true;
-    nav_t n = {.version = NAV_VERSION};
-    printf("NAV learn: leave the joystick alone\n");
-    vTaskDelay(pdMS_TO_TICKS(1500));
-    bool ok = nav_read();
-    n.idle = (uint16_t)s_nav_raw;
-    for (unsigned k = 0; ok && k < 5u; ++k) {
-        printf("NAV learn: hold %s\n", names[k]);
-        ok = false;
-        uint32_t last = 0;
-        unsigned held = 0;
-        for (unsigned t = 0; t < 1000u && !ok; ++t) {          /* 10 s */
-            vTaskDelay(pdMS_TO_TICKS(10));
-            if (!nav_read()) break;
-            const uint32_t v = s_nav_raw;
-            const bool away = abs((int)v - (int)n.idle) > 100, same = abs((int)v - (int)last) < 40;
-            held = away && same ? held + 1u : 0u;
-            last = v;
-            if (held >= 30u) { n.level[k] = (uint16_t)v; ok = true; }
-        }
-        for (unsigned j = 0; ok && j < k; ++j) if (abs((int)n.level[j] - (int)n.level[k]) < 60) ok = false;
-        if (!ok) { printf("NAV learn: no clear level for %s, nothing changed\n", names[k]); break; }
-        printf("NAV learn: %s = %u, let go\n", names[k], n.level[k]);
-        for (unsigned t = 0; t < 1000u && nav_read() && abs((int)s_nav_raw - (int)n.idle) > 100; ++t) vTaskDelay(pdMS_TO_TICKS(10));
-        vTaskDelay(pdMS_TO_TICKS(200));
-    }
-    if (ok) { s_nav = n; printf("NAV learn: %s\n", blob_store("nav", &n, sizeof n) ? "stored" : "NOT stored"); }
-    s_nav_learning = false;
-}
+void troid_nav_learn(void) { s_nav_learn = true; }
 
 /* ---- the menu C5 ------------------------------------------------------ */
 static menu_t *s_menu;
@@ -246,11 +210,31 @@ static void menu_save(uint32_t now)
     if (!s_menu->scanning && memcmp(&saved, &seen, sizeof seen) && now - since > 2000u && blob_store("troid_menu", &seen, sizeof seen)) saved = seen;
 }
 
+/* Learning runs on screen (troid_menu.c): by itself without stored levels,
+ * from the settings page, or with J on the console. The screen is mirrored there. */
+static void nav_learn_round(void)
+{
+    static uint8_t step;
+    if (s_nav_learn) { s_nav_learn = false; menu_learn_start(s_menu); }
+    if (s_menu->learn != step) {
+        static const char *const names[5] = {"UP", "DOWN", "LEFT", "RIGHT", "PRESS"};
+        step = s_menu->learn;
+        if (step >= 2u) printf("NAV learn: hold %s\n", names[step - 2u]);
+        else printf("NAV learn: %s\n", step ? "let go of the joystick" : "ended");
+    }
+    if (!s_menu->learn || !nav_read() || !menu_learn(s_menu, s_nav_raw)) return;
+    s_nav = s_menu->nav;
+    printf("NAV learn: %s\n", blob_store("nav", &s_nav, sizeof s_nav) ? "stored" : "NOT stored");
+}
+
 static void menu_round(uint32_t now)
 {
     static unsigned tick;
-    menu_key(s_menu, nav_poll(now));
     menu_tick(s_menu, now);
+    if (s_menu->learn) {
+        if (s_console_key) { s_console_key = 0; menu_key(s_menu, KEY_PRESS); }
+    } else menu_key(s_menu, nav_poll(now));
+    nav_learn_round();
     menu_save(now);
     if (++tick % 5u) return;                                    /* every 50 ms */
     const int cn = receiver_obs_cn_x10();
@@ -304,6 +288,8 @@ static void link_task(void *arg)
                         if (!have) m->cfg.channel = (uint8_t)rf_channel_index();
                         memset(s_shown, 0xff, MENU_CELLS * sizeof *s_shown);
                         nav_start();
+                        m->now = now;
+                        if (s_adc && s_nav.version != NAV_VERSION) menu_learn_start(m);
                         s_menu = m;
                         printf("TROID_MENU this C5 runs the menu\n");
                     } else { free(m); free(s_shown); s_shown = NULL; }
@@ -332,6 +318,6 @@ void troid_link_print(void)
     printf("TROID_LINK link=%u menu_c5=%u number=%u frames=%lu statuses=%lu cells=%lu\n", s_link_ok, s_menu != NULL, s_number,
            (unsigned long)s_frames, (unsigned long)s_statuses, (unsigned long)s_cells_sent);
     if (s_menu)
-        printf("TROID_FPGA ok=%u flags=0x%02x sync_q=%u weights=%u,%u,%u mode=%u\n", s_menu->st_ok, s_menu->st.flags,
+        printf("TROID_FPGA ok=%u proto=%u (firmware %u) flags=0x%02x sync_q=%u weights=%u,%u,%u mode=%u\n", s_menu->st_ok, s_menu->st.proto, TROID_PROTO, s_menu->st.flags,
                s_menu->st.sync_q, s_menu->st.w[0], s_menu->st.w[1], s_menu->st.w[2], s_menu->cfg.mode);
 }

@@ -9,7 +9,8 @@
 //    111xxxxx nnnnnnnn  send the status with this number: the C5 that gets its own
 //                       number back knows that it is the one wired to host_rx
 //  A byte that comes more than 2 ms after the last one starts a new word.
-//  status, eight bytes: C6, number, flags, sync quality, weight A, B, C, xor of the six
+//  status, eight bytes: C6, number, flags, {version 2, sync quality 6}, weight A, B, C,
+//  xor of the six. Version: TROID_PROTO in c5/main/troid_proto.h, the same number.
 `default_nettype none
 module host_link #(parameter CLK_HZ = 27000000, parameter BAUD = 460800) (
     input  wire        clk, rst,
@@ -19,9 +20,11 @@ module host_link #(parameter CLK_HZ = 27000000, parameter BAUD = 460800) (
     output reg  [10:0] waddr,
     output reg  [11:0] wdata,
     output reg  [6:0]  set,
-    input  wire [7:0]  st_flags, st_q,     // other clock domain, slow
+    input  wire [7:0]  st_flags,           // other clock domain, slow
+    input  wire [5:0]  st_q,
     input  wire [23:0] st_w                // {C, B, A}
 );
+    localparam [1:0] PROTO = 2'd1;
     localparam integer DIV = (CLK_HZ + BAUD / 2) / BAUD;
     // ---- receive ----
     reg [2:0] rs; reg [6:0] rb; reg [3:0] rn; reg [7:0] rd; reg got;
@@ -69,7 +72,7 @@ module host_link #(parameter CLK_HZ = 27000000, parameter BAUD = 460800) (
         default: nb = tx_x;
     endcase
     always @(posedge clk) begin
-        f1 <= st_flags; q1 <= st_q; w1 <= st_w;
+        f1 <= st_flags; q1 <= {PROTO, st_q}; w1 <= st_w;
         tx <= ts[0];
         if (rst) begin ts <= 10'h3ff; tn <= 4'd0; tb <= 7'd0; ti <= 4'd0; hold <= 1'b0; end
         else begin

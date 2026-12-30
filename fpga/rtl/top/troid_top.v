@@ -70,6 +70,6 @@ module troid_top (
     cvbs_out u_out (.clk(ck), .fine(demod), .hc(hc), .vline(vline), .field_lines(field_lines), .parity(parity), .pal(pal),
                     .locked(locked), .solid(solid), .porch(porch), .k8(k8), .osd_on(set2[4]), .cell_addr(cell_addr), .cell_q(cell_q), .dac(dac));
     host_link u_host (.clk(xtal), .rst(rst_u), .rx(host_rx), .tx(link_tx), .we(we), .waddr(waddr), .wdata(wdata), .set(set),
-                      .st_flags({sharp, ref_lost, en_c, en_b, c_alive, b_alive, pal, locked}), .st_q({2'b0, sync_q[10:5]}), .st_w(wts));
+                      .st_flags({sharp, ref_lost, en_c, en_b, c_alive, b_alive, pal, locked}), .st_q(sync_q[10:5]), .st_w(wts));
 endmodule
 `default_nettype wire

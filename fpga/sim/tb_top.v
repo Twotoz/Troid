@@ -19,6 +19,8 @@ module tb_top;
     function [6:1] pads; input [5:0] w; pads = {w[0], w[3], w[4], w[5], w[1], w[2]}; endfunction
     reg rx = 1; wire tx; wire [7:0] dac;
     troid_top u (.xtal(xtal), .a_clk(ca), .b_clk(cb), .c_clk(cc), .a_d(pads(wa)), .b_d(pads(wb)), .c_d(pads(wc)), .host_rx(rx), .link_tx(tx), .dac(dac));
+    // PAL: the format is set beforehand; recognising it takes three fields (run_cvbs_tb.py PAL)
+    initial if ($test$plusargs("pal")) begin @(negedge u.u_sync.rst); repeat (4) @(posedge ca); #1 u.u_sync.pal = 1'b1; end
     integer g; initial if ($test$plusargs("trace")) begin g = $fopen("trace.txt", "w"); forever begin repeat (40) @(posedge ca); $fwrite(g, "%0d %0d %0d %0d %0d %0d\n", u.code, u.u_sync.y, u.u_sync.slice, u.u_sync.lock, u.u_sync.low_len, u.rst); end end
     task send(input [7:0] b); integer i; begin rx = 0; #2170; for (i = 0; i < 8; i = i + 1) begin rx = b[i]; #2170; end rx = 1; #4340; end endtask
     reg [7:0] st [0:7]; integer ns = 0, j; reg [7:0] r;

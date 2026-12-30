@@ -53,7 +53,7 @@ int main(int argc, char **argv)
     unsigned n = 0;
     s[n++] = 0x00; s[n++] = 0xC6;                                  /* a status cut short: swallows at most seven bytes */
     n += troid_put_frame(s + n, 'C', 12); n += troid_put_frame(s + n, 'A', 1); n += troid_put_frame(s + n, 'G', 5);
-    const uint8_t st[8] = {0xC6, 0x42, 0xC5, 30, 10, 20, 0xC6, 0x42 ^ 0xC5 ^ 30 ^ 10 ^ 20 ^ 0xC6};
+    const uint8_t st[8] = {0xC6, 0x42, 0xC5, 0x40 | 30, 10, 20, 0xC6, 0x42 ^ 0xC5 ^ (0x40 | 30) ^ 10 ^ 20 ^ 0xC6};
     memcpy(s + n, st, 8); n += 8;
     n += troid_put_frame(s + n, 'B', 3);
     troid_rx_t rx = {0};
@@ -62,12 +62,13 @@ int main(int argc, char **argv)
         fpga_link_frame_t f; troid_status_t t;
         const int r = troid_rx_feed(&rx, s[k], &f, &t);
         if (r == TROID_RX_FRAME) { ++frames; assert(f.tag == (frames == 1 ? 'G' : 'B')); }
-        if (r == TROID_RX_STATUS) { ++statuses; assert(t.number == 0x42 && t.flags == 0xC5 && t.sync_q == 30 && t.w[0] == 10 && t.w[1] == 20 && t.w[2] == 0xC6); }
+        if (r == TROID_RX_STATUS) { ++statuses; assert(t.number == 0x42 && t.flags == 0xC5 && t.sync_q == 30 && t.proto == 1 && t.w[0] == 10 && t.w[1] == 20 && t.w[2] == 0xC6); }
     }
     assert(frames == 2 && statuses == 1);
     channels();
     /* live view: up/down change the channel, long press opens and closes */
     menu_init(&m, NULL); m.st_ok = true; m.st.flags = TROID_F_LOCKED;
+    assert(shows("UPDATE FPGA")); m.st.proto = TROID_PROTO; assert(!shows("UPDATE FPGA"));
     assert(shows("A1 5865") && !shows("NO SIGNAL"));
     keys("u"); assert(m.cfg.channel == 9); keys("nnnnnnnnnn"); assert(m.cfg.channel == 47);
     m.st.flags = 0; assert(shows("NO SIGNAL"));
@@ -78,10 +79,10 @@ int main(int argc, char **argv)
     keys("nnnp"); assert(shows("SETTINGS")); keys("r"); assert((menu_settings(&m) & 0x60) == TROID_SET_DEMOD && shows("Sharp")); keys("r"); assert(shows("Rescue") && (menu_settings(&m) & 0x60) == 0x40); keys("nr"); assert(m.cfg.gain == MENU_GAIN_ULTRA);
     uint8_t f[20]; assert(menu_frames(&m, f) == 20 && f[5] == 'G' && f[6] == 5);
     keys("nnr"); assert(!(menu_settings(&m) & TROID_SET_KEEP_LOCK));
-    keys("nnnp"); assert(m.cal_seq == 1 && shows("Sent"));
+    keys("nnnnp"); assert(m.cal_seq == 1 && shows("Sent"));
     keys("np"); assert(m.full_seq == 0 && shows("Press again")); keys("p"); assert(m.full_seq == 1);
     keys("np"); assert(shows("Receivers")); keys("up"); assert(shows("RECEIVERS"));
-    m.st = (troid_status_t){0, 0x7f, 40, {60, 30, 10}}; m.cfg.mode = 2; m.cn_ok = true; m.cn_x10 = 123;
+    m.st = (troid_status_t){0, 0x7f, 40, {60, 30, 10}, TROID_PROTO}; m.cfg.mode = 2; m.cn_ok = true; m.cn_x10 = 123;
     assert(shows("60 %") && shows("30 %") && shows("10 %") && shows("PAL") && shows("12.3 dB"));
     if (argc > 1) dump();
     keys("P"); assert(!m.open);
@@ -99,6 +100,21 @@ int main(int argc, char **argv)
     const uint16_t lv[5] = {500, 1100, 1700, 2300, 0};
     assert(menu_nav_key(3300, 3200, lv) == KEY_NONE && menu_nav_key(520, 3200, lv) == KEY_UP && menu_nav_key(1500, 3200, lv) == KEY_LEFT
            && menu_nav_key(10, 3200, lv) == KEY_PRESS && menu_nav_key(2250, 3200, lv) == KEY_RIGHT);
+    /* learning it on screen: rest, the five positions in turn, one of them first wrong */
+    menu_init(&m, NULL); menu_learn_start(&m);
+    uint32_t t = 0; bool done = false;
+#define HOLD(v, ticks) for (unsigned i_ = 0; i_ < (ticks); ++i_) { menu_tick(&m, t += 10); done |= menu_learn(&m, (v) + (i_ & 7u)); }
+    assert(shows("Let go")); HOLD(3200u, 120);
+    assert(shows("Hold UP")); HOLD(500u, 20); assert(shows("Hold UP"));      /* too short */
+    HOLD(3200u, 20); HOLD(500u, 60); assert(shows("Let go")); HOLD(3200u, 60);
+    assert(shows("Hold DOWN") && shows("1 of 5")); HOLD(510u, 60); assert(shows("Already used")); HOLD(3200u, 60); assert(shows("Hold DOWN"));
+    for (int k = 1; k < 5; ++k) { assert(!done); HOLD(lv[k], 60); HOLD(3200u, 60); }
+    assert(done && !m.learn && !shows("JOYSTICK"));
+    for (int k = 0; k < 5; ++k) assert(menu_nav_key(lv[k], m.nav.idle, m.nav.level) == KEY_UP + k);
+    assert(menu_nav_key(3200, m.nav.idle, m.nav.level) == KEY_NONE);
+    done = false; menu_learn_start(&m); HOLD(3200u, 3300); assert(!done && !m.learn);   /* no joystick: goes away */
+    menu_learn_start(&m); keys("p"); assert(!m.learn && !m.open);
+    keys("pnnnnnpuuuup"); assert(m.learn == 1);                                          /* settings page */
     puts("test_troid PASS");
     return 0;
 }
