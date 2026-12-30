@@ -37,7 +37,7 @@ The first time, the screen asks you to hold each of the five positions in turn, 
 | Gain | how the receivers set their gain: Level, Ultra or RSSI |
 | AFC | follow the transmitter's frequency |
 | Keep lock | hold the picture through short dropouts |
-| Adaptive sync | adapt the sync detection to the signal |
+| Adaptive sync | steadier line syncs once the picture is locked |
 | Channel label | show the channel in the live view |
 | Calibrate / Full calibr. | calibrate the receivers; the full one takes minutes and needs a second press |
 
